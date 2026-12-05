@@ -2,6 +2,7 @@ import type { ThreadMessage } from '@assistant-ui/react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 
+import { renderMediaTags } from '@/lib/chat-messages'
 import { $hideCodeDiffs, $toolDisclosureStates, setHideCodeDiffs, setToolViewMode } from '@/store/tool-view'
 
 import { assistantMessage, stubThreadEnvironment, stubThreadViewportSize, ThreadRuntime } from '../test-utils'
@@ -136,4 +137,40 @@ it('hides activity runs but keeps edit cards and failures when tool display is h
 
   act(() => setToolViewMode('product'))
   await waitFor(() => expect(container.textContent).toContain('notes.md'))
+})
+
+it('keeps the audio reply when the user hides its speech tool call in an existing conversation', async () => {
+  const message = {
+    ...assistantMessage(),
+    content: [
+      {
+        type: 'tool-call',
+        toolCallId: 'speech-1',
+        toolName: 'fish_speak',
+        args: { text: 'You stopped at chapter five.' },
+        argsText: '{"text":"You stopped at chapter five."}',
+        result: { success: true }
+      },
+      { type: 'text', text: renderMediaTags('MEDIA:/tmp/reading-progress.mp3') }
+    ]
+  } as ThreadMessage
+
+  const { container } = render(
+    <ThreadRuntime messages={[message]}>
+      <Thread />
+    </ThreadRuntime>
+  )
+
+  const activityRow = () => container.querySelector('[data-tool-row]')
+  await waitFor(() => expect(activityRow()).not.toBeNull())
+  await waitFor(() => expect(container.querySelector('audio[controls]')).not.toBeNull())
+  const player = container.querySelector('audio[controls]')
+
+  act(() => setToolViewMode('hidden'))
+  await waitFor(() => expect(activityRow()).toBeNull())
+  expect(container.querySelector('audio[controls]')).toBe(player)
+
+  act(() => setToolViewMode('product'))
+  await waitFor(() => expect(activityRow()).not.toBeNull())
+  expect(container.querySelector('audio[controls]')).toBe(player)
 })
